@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="am">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Addis Bingo Pro</title>
+    <style>
+        :root { --bg: #b39ddb; --purple: #6a1b9a; --orange: #ff6d00; }
+        body { font-family: sans-serif; background: var(--bg); margin: 0; padding: 10px; color: #4a148c; }
+        .header { display: flex; justify-content: space-around; margin-bottom: 15px; }
+        .stat-box { background: white; padding: 10px; border-radius: 20px; text-align: center; width: 30%; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        .stat-label { font-size: 10px; font-weight: bold; display: block; }
+        .stat-val { font-size: 14px; font-weight: bold; color: var(--purple); }
+
+        .game-area { display: flex; gap: 10px; }
+        .tracker { width: 35%; background: rgba(255,255,255,0.3); border-radius: 10px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; padding: 5px; height: 350px; overflow-y: auto; }
+        .t-num { background: white; font-size: 10px; text-align: center; padding: 5px 0; border-radius: 3px; }
+        .t-num.hit { background: var(--orange); color: white; }
+
+        .play-section { width: 65%; text-align: center; }
+        .current-call { width: 80px; height: 80px; background: var(--orange); border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 35px; color: white; font-weight: bold; border: 4px solid white; margin-bottom: 10px; }
+        
+        .card { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; background: #d1c4e9; padding: 8px; border-radius: 12px; }
+        .cell { background: white; aspect-ratio: 1/1; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: bold; border-radius: 5px; cursor: pointer; }
+        .cell.marked { background: #4caf50; color: white; }
+
+        .btn { width: 100%; padding: 15px; border-radius: 30px; border: none; font-size: 18px; font-weight: bold; color: white; cursor: pointer; margin-top: 10px; }
+        .btn-draw { background: linear-gradient(to right, #ff6d00, #ff9100); }
+        .btn-bingo { background: #4caf50; display: none; }
+
+        .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 100; }
+        .modal-content { background: white; padding: 25px; border-radius: 25px; width: 100%; max-width: 320px; text-align: center; }
+        input { width: 90%; padding: 12px; margin: 10px 0; border-radius: 10px; border: 1px solid #ccc; }
+    </style>
+</head>
+<body>
+
+    <div id="pay-screen" class="modal">
+        <div class="modal-content">
+            <h2>እንኳን ደህና መጡ! 🎲</h2>
+            <p>ለመጫወት 20 ብር በቴሌብር ይላኩ</p>
+            <h3 style="color:var(--purple)">0960336138</h3>
+            <input type="text" id="tid" placeholder="Transaction ID ያስገቡ">
+            <button class="btn btn-draw" onclick="startGame()">ጨዋታውን ጀምር</button>
+        </div>
+    </div>
+
+    <div class="header">
+        <div class="stat-box"><span class="stat-label">Wallet</span><span class="stat-val">0.00</span></div>
+        <div class="stat-box"><span class="stat-label">Active Game</span><span class="stat-val" id="active-g">0</span></div>
+        <div class="stat-box"><span class="stat-label">Stake</span><span class="stat-val" id="stake-g">0</span></div>
+    </div>
+
+    <div class="game-area">
+        <div class="tracker" id="tracker"></div>
+        <div class="play-section">
+            <div class="current-call" id="call-out">-</div>
+            <div class="card" id="card"></div>
+        </div>
+    </div>
+
+    <button class="btn btn-draw" onclick="draw()">DRAW / ቁጥር ጥራ</button>
+    <button class="btn btn-bingo" id="bingo-btn" onclick="showWin()">BINGO! አሸነፍኩ</button>
+
+    <div id="win-screen" class="modal" style="display:none;">
+        <div class="modal-content">
+            <h2 style="color:#4caf50">BINGO! 🎉</h2>
+            <p id="payout-txt"></p>
+            <input type="text" id="w-name" placeholder="የባንክ ስም">
+            <input type="number" id="w-acc" placeholder="አካውንት ቁጥር">
+            <button class="btn btn-draw" onclick="sendToTelegram()">ገንዘቡን ላክሊኝ</button>
+        </div>
+    </div>
+
+<script>
+    const TOKEN = 'የአንተ_BOT_TOKEN_እዚህ_ይግባ';
+    const CHAT_ID = 'የአንተ_CHAT_ID_እዚህ_ይግባ';
+    let drawn = [];
+    let bet = 20;
+
+    function startGame() {
+        let tid = document.getElementById('tid').value;
+        if(tid.length < 5) return alert("ትክክለኛ TID ያስገቡ");
+        fetch(`https://api.telegram.org/bot${TOKEN}/sendMessage?chat_id=${CHAT_ID}&text=አዲስ ተጫዋች በ TID: ${tid} ገብቷል`);
+        document.getElementById('pay-screen').style.display = 'none';
+        document.getElementById('active-g').innerText = bet;
+        document.getElementById('stake-g').innerText = bet;
+        init();
+    }
+
+    function init() {
+        const tr = document.getElementById('tracker');
+        for(let i=1; i<=75; i++) {
+            let n = document.createElement('div');
+            n.className = 't-num'; n.id = 't'+i; n.innerText = i;
+            tr.appendChild(n);
+        }
+        const crd = document.getElementById('card');
+        let nums = [];
+        while(nums.length < 25) {
+            let r = Math.floor(Math.random() * 75) + 1;
+            if(!nums.includes(r)) nums.push(r);
+        }
+        nums.forEach(n => {
+            let c = document.createElement('div');
+            c.className = 'cell'; c.innerText = n;
+            c.onclick = function() {
+                if(drawn.includes(parseInt(this.innerText))) {
+                    this.classList.add('marked');
+                    if(document.querySelectorAll('.cell.marked').length >= 5)
+                        document.getElementById('bingo-btn').style.display = 'block';
+                }
+            };
+            crd.appendChild(c);
+        });
+    }
+
+    function draw() {
+        if(drawn.length >= 75) return;
+        let n; do { n = Math.floor(Math.random() * 75) + 1; } while(drawn.includes(n));
+        drawn.push(n);
+        document.getElementById('call-out').innerText = n;
+        document.getElementById('t'+n).classList.add('hit');
+        document.getElementById('t'+n).scrollIntoView();
+    }
+
+    function showWin() {
+        let net = Math.floor(bet * 2 * 0.8);
+        document.getElementById('payout-txt').innerText = `የሚያገኙት ሽልማት: ${net} ብር`;
+        document.getElementById('win-screen').style.display = 'flex';
+    }
+
+    function sendToTelegram() {
+        let name = document.getElementById('w-name').value;
+        let acc = document.getElementById('w-acc').value;
+        let win = Math.floor(bet * 2 * 0.8);
+        fetch(`https://api.telegram.org/bot${TOKEN}/sendMessage?chat_id=${CHAT_ID}&text=🏆 አሸናፊ!%0Aስም: ${name}%0Aአካውንት: ${acc}%0Aብር: ${win}`)
+        .then(() => { alert("ተልኳል! በቅርቡ ይላክለታል።"); location.reload(); });
+    }
+</script>
+</body>
+</html>
